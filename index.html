@@ -91,7 +91,8 @@
     <b>MOVE:</b> click one of your pieces, then click a glowing node. One step in any of 8 directions — forward, backward, sideways, or diagonal.<br><br>
     <b>BUMP TAKE:</b> no jumping — move directly onto an adjacent enemy piece to take its spot and capture it.<br><br>
     <b>⚡ RED HIGHWAY:</b> a piece standing on a red line may attack an enemy on the red network — but the attack route must travel through <b>at least one red loop</b>, taking the piece off the grid. The ride follows the red path smoothly: straight along a line, turning only by looping around a red circle — no abrupt 90° turns on the grid. Click a red-glowing enemy to ride; anything in the way blocks passage.<br><br>
-    <b>CIRCLES:</b> the yellow and red circles are drawing only — they carry no moves of their own. All actions are mouse-driven: standard moves and BUMP TAKE on the grid, red-highway attacks through the red loops.<br><br>
+    <b>⚡ YELLOW LOOPWAY:</b> the yellow network works exactly the same — rows 2 &amp; 3 and columns 2 &amp; 3, joined by the four yellow corner circles. A piece on a yellow line may attack an enemy on the yellow network only if the route travels through <b>at least one yellow circle</b>. Click a yellow-glowing enemy to ride; anything in the way blocks passage.<br><br>
+    <b>CIRCLES:</b> each corner circle belongs to its color's network — the red circles join the red lines, the yellow circles join the yellow lines. Standard moves and BUMP TAKE happen on the grid; loop attacks happen on the matching color network.<br><br>
     <b>WIN:</b> capture all enemy pieces, or leave them with no legal move.
   </div>
   <h2>TOP 10 · FASTEST WINS</h2>
@@ -108,11 +109,12 @@
 // ============================== board: 6x6 grid + quadrant loops ==============================
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
 const S = 102, M = 30;                   // grid spacing / margin
-const O = 3 * S + M;                     // grid origin: top-left yellow loop (R=2S) is centered on node (0,0)
-// field extends past the bottom-right corner node by one yellow-loop radius (2S) plus margin,
-// so the corner circles never leave the canvas
-const W = Math.ceil(O + 7 * S + M); // = 10S + 2M
+const W = 10 * S + 2 * M;                // canvas size (= 1080)
 const H = W;
+// grid origin: the drawn content spans [O - 2S, O + 7S] on each axis (the corner
+// circles reach two grid spaces past the corner nodes), so O is chosen to center
+// that extent in the canvas — equal margins of (W - 9S) / 2 on all four sides
+const O = Math.round((W - 5 * S) / 2);
 cv.width = W; cv.height = H;
 const nodes = [];                        // {x,y,edges:[],c,r}
 const LOOPS = [];                         // {cx,cy,R,color,ids:[4],name} — drawing only
@@ -163,30 +165,47 @@ YELLOW_PATHS.push([nid(0, 3), nid(5, 3)]); // row 3: left edge -> right edge
 YELLOW_PATHS.push([nid(2, 0), nid(2, 5)]); // column 2: top edge -> bottom edge
 YELLOW_PATHS.push([nid(3, 0), nid(3, 5)]); // column 3: top edge -> bottom edge
 
-// ============================== red highway ==============================
-// Gameplay graph over the red network: the red line paths (rows 1 & 4, columns 1 & 4)
-// plus the four red corner-circle arcs. Each red circle connects the two line-endpoint
-// nodes beside its corner, and riding an arc carries the piece off the grid.
-// Attack rule: a piece on the highway may capture an enemy on the highway only if the
-// route travels through at least one circle arc (a pure line route is not an attack).
-const HIGHWAY = new Map(); // node id -> [{to, arc, li}]
-function hwLink(a, b, arc, li) {
-    if (!HIGHWAY.has(a)) HIGHWAY.set(a, []);
-    if (!HIGHWAY.has(b)) HIGHWAY.set(b, []);
-    HIGHWAY.get(a).push({ to: b, arc: !!arc, li: li === undefined ? -1 : li });
-    HIGHWAY.get(b).push({ to: a, arc: !!arc, li: li === undefined ? -1 : li });
+// ============================== highways (red + yellow) ==============================
+// Gameplay graphs over two parallel networks, built by the same rules:
+//  - RED  (HIGHWAY):  rows 1 & 4, columns 1 & 4, joined by the four red corner-circle arcs
+//  - YELLOW (YHIGHWAY): rows 2 & 3, columns 2 & 3, joined by the four yellow corner-circle arcs
+// Each circle joins the two line nodes beside its corner, and riding an arc carries the
+// piece off the grid. Attack rule (both networks): a piece on the network may capture an
+// enemy on the same network only if the route travels through at least one circle arc
+// (a pure line route is not an attack). The two networks share no nodes.
+const HIGHWAY = new Map();  // node id -> [{to, arc, li}]
+const YHIGHWAY = new Map(); // node id -> [{to, arc, li}]
+function hwLink(graph, a, b, arc, li) {
+    if (!graph.has(a)) graph.set(a, []);
+    if (!graph.has(b)) graph.set(b, []);
+    graph.get(a).push({ to: b, arc: !!arc, li: li === undefined ? -1 : li });
+    graph.get(b).push({ to: a, arc: !!arc, li: li === undefined ? -1 : li });
 }
-function hwLine(pts) { for (let i = 0; i < pts.length - 1; i++) hwLink(pts[i], pts[i + 1], false); }
-hwLine([nid(0, 1), nid(1, 1), nid(2, 1), nid(3, 1), nid(4, 1), nid(5, 1)]); // row 1
-hwLine([nid(0, 4), nid(1, 4), nid(2, 4), nid(3, 4), nid(4, 4), nid(5, 4)]); // row 4
-hwLine([nid(1, 0), nid(1, 1), nid(1, 2), nid(1, 3), nid(1, 4), nid(1, 5)]); // column 1
-hwLine([nid(4, 0), nid(4, 1), nid(4, 2), nid(4, 3), nid(4, 4), nid(4, 5)]); // column 4
-// circle arcs: each red circle joins the two line-endpoint nodes beside its corner
+function hwLine(graph, pts) { for (let i = 0; i < pts.length - 1; i++) hwLink(graph, pts[i], pts[i + 1], false); }
+// red network: rows 1 & 4, columns 1 & 4
+hwLine(HIGHWAY, [nid(0, 1), nid(1, 1), nid(2, 1), nid(3, 1), nid(4, 1), nid(5, 1)]); // row 1
+hwLine(HIGHWAY, [nid(0, 4), nid(1, 4), nid(2, 4), nid(3, 4), nid(4, 4), nid(5, 4)]); // row 4
+hwLine(HIGHWAY, [nid(1, 0), nid(1, 1), nid(1, 2), nid(1, 3), nid(1, 4), nid(1, 5)]); // column 1
+hwLine(HIGHWAY, [nid(4, 0), nid(4, 1), nid(4, 2), nid(4, 3), nid(4, 4), nid(4, 5)]); // column 4
+// red circle arcs: each red circle (R = S) joins the two line nodes beside its corner
 LOOPS.forEach((L, li) => {
     if (L.color !== 'red') return;
     const cc = Math.round((L.cx - O) / S), cr = Math.round((L.cy - O) / S);
     const dx = cc === 0 ? 1 : -1, dy = cr === 0 ? 1 : -1; // toward board interior
-    hwLink(nid(cc + dx, cr), nid(cc, cr + dy), true, li);
+    hwLink(HIGHWAY, nid(cc + dx, cr), nid(cc, cr + dy), true, li);
+});
+// yellow network: rows 2 & 3, columns 2 & 3
+hwLine(YHIGHWAY, [nid(0, 2), nid(1, 2), nid(2, 2), nid(3, 2), nid(4, 2), nid(5, 2)]); // row 2
+hwLine(YHIGHWAY, [nid(0, 3), nid(1, 3), nid(2, 3), nid(3, 3), nid(4, 3), nid(5, 3)]); // row 3
+hwLine(YHIGHWAY, [nid(2, 0), nid(2, 1), nid(2, 2), nid(2, 3), nid(2, 4), nid(2, 5)]); // column 2
+hwLine(YHIGHWAY, [nid(3, 0), nid(3, 1), nid(3, 2), nid(3, 3), nid(3, 4), nid(3, 5)]); // column 3
+// yellow circle arcs: each yellow circle (R = 2S) joins its two on-board nodes, which sit
+// two grid steps from the corner circle's center
+LOOPS.forEach((L, li) => {
+    if (L.color !== 'yellow') return;
+    const cc = Math.round((L.cx - O) / S), cr = Math.round((L.cy - O) / S);
+    const dx = cc === 0 ? 1 : -1, dy = cr === 0 ? 1 : -1; // toward board interior
+    hwLink(YHIGHWAY, nid(cc + 2 * dx, cr), nid(cc, cr + 2 * dy), true, li);
 });
 
 // ============================== game state ==============================
@@ -211,29 +230,30 @@ function enemyOf(c) { return c === 'B' ? 'W' : 'B'; }
 function countPieces(c) { let n = 0; for (const b of board) if (b === c) n++; return n; }
 
 // bump-take movement: any adjacent node (8 directions) that isn't own piece is a legal step
-// hw: red-highway attack targets — enemies on the highway reachable via >=1 circle arc
+// hw/yhw: network attack targets — enemies on the same-color network reachable via >=1 circle arc
 function legalFor(ni, color) {
     const steps = [];
     for (const u of nodes[ni].edges) {
         if (board[u] !== color) steps.push(u); // empty node, or enemy node (bump take)
     }
-    const hw = highwayTargets(ni, color);
-    return { steps, hw };
+    const hw = highwayTargets(ni, color, HIGHWAY);
+    const yhw = highwayTargets(ni, color, YHIGHWAY);
+    return { steps, hw, yhw };
 }
 
-// Can a piece ride from `from` to `to` along the red highway, using at least one
+// Can a piece ride from `from` to `to` along a highway network, using at least one
 // circle arc, with every other occupied node blocking passage? Returns the hop list
 // [{to, arc, li}, ...] (hop i leads into node `to` of hop i-1) or null.
 // Route shape is constrained to travel smoothly: along the grid the piece goes
 // straight only (no 90° turns at crossings); direction changes happen exclusively
 // by riding a loop, whose arcs are tangent-continuous with the lines they join.
-function hwRoute(from, to) {
+function hwRoute(from, to, graph) {
     const dirOf = (a, b) => {
         const A = nodes[a], B = nodes[b];
         return B.x !== A.x ? (B.x > A.x ? 1 : 2) : (B.y > A.y ? 3 : 4);
     };
     const lineDirAt = n => { // direction of the (unique) line edge leaving node n
-        for (const e of (HIGHWAY.get(n) || [])) if (!e.arc) return dirOf(n, e.to);
+        for (const e of (graph.get(n) || [])) if (!e.arc) return dirOf(n, e.to);
         return 0;
     };
     const key = (n, u, d) => n + ',' + (u ? 1 : 0) + ',' + d;
@@ -242,7 +262,7 @@ function hwRoute(from, to) {
     let head = 0, goalKey = null;
     while (head < q.length) {
         const [n, u, d] = q[head++];
-        for (const e of (HIGHWAY.get(n) || [])) {
+        for (const e of (graph.get(n) || [])) {
             let nu = u, nd = d;
             if (e.arc) {
                 nu = true;
@@ -281,14 +301,14 @@ function hwRoute(from, to) {
     return hops;
 }
 
-// all enemy highway nodes a piece at `ni` may attack via the highway this turn
-function highwayTargets(ni, color) {
-    if (!HIGHWAY.has(ni)) return [];
+// all enemy highway nodes a piece at `ni` may attack via the given network this turn
+function highwayTargets(ni, color, graph) {
+    if (!graph.has(ni)) return [];
     const opp = enemyOf(color);
     const out = [];
     for (let i = 0; i < 36; i++) {
-        if (board[i] !== opp || !HIGHWAY.has(i)) continue;
-        if (hwRoute(ni, i)) out.push(i);
+        if (board[i] !== opp || !graph.has(i)) continue;
+        if (hwRoute(ni, i, graph)) out.push(i);
     }
     return out;
 }
@@ -297,7 +317,7 @@ function anyMove(color) {
     for (let i = 0; i < 36; i++) {
         if (board[i] === color) {
             const L = legalFor(i, color);
-            if (L.steps.length || L.hw.length) return true;
+            if (L.steps.length || L.hw.length || L.yhw.length) return true;
         }
     }
     return false;
@@ -316,11 +336,11 @@ function doStep(from, to) {
     beep(330, 0.06, 'triangle', 0.15);
     afterMove();
 }
-// red highway ride: travel the highway (lines + circle arcs) from the selected piece
+// red/yellow highway ride: travel the highway (lines + circle arcs) from the selected piece
 // to a chosen enemy target, through at least one loop, capturing exactly that enemy.
-function startHighwayRide(from, to) {
+function startHighwayRide(from, to, graph, rideColor) {
     if (state !== 'play') return;
-    const hops = hwRoute(from, to);
+    const hops = hwRoute(from, to, graph);
     if (!hops) return;
     const segs = [];
     let prevNode = from;
@@ -343,7 +363,7 @@ function startHighwayRide(from, to) {
         prevNode = e.to;
     }
     const total = segs.reduce((s, x) => s + x.dur, 0);
-    hride = { segs, total, t0: performance.now(), target: to, hide: from, trail: [] };
+    hride = { segs, total, t0: performance.now(), target: to, hide: from, trail: [], color: rideColor };
     state = 'anim'; selected = -1; legal = null;
     beep(196, 0.4, 'sawtooth', 0.12);
 }
@@ -435,14 +455,15 @@ cv.addEventListener('click', e => {
     }
     if (selected >= 0 && legal) {
         if (legal.steps.includes(ni)) { doStep(selected, ni); return; }
-        if (legal.hw && legal.hw.includes(ni)) { startHighwayRide(selected, ni); return; }
+        if (legal.hw && legal.hw.includes(ni)) { startHighwayRide(selected, ni, HIGHWAY, 'red'); return; }
+        if (legal.yhw && legal.yhw.includes(ni)) { startHighwayRide(selected, ni, YHIGHWAY, 'yellow'); return; }
     }
     selected = -1; legal = null; updateHUD();
 });
 cv.addEventListener('mousemove', e => {
     const p = canvasPos(e);
     hover = nodeAt(p.x, p.y);
-    cv.style.cursor = (hover >= 0 && (board[hover] === turn || (selected >= 0 && legal && (legal.steps.includes(hover) || (legal.hw && legal.hw.includes(hover)))))) ? 'pointer' : 'default';
+    cv.style.cursor = (hover >= 0 && (board[hover] === turn || (selected >= 0 && legal && (legal.steps.includes(hover) || (legal.hw && legal.hw.includes(hover)) || (legal.yhw && legal.yhw.includes(hover)))))) ? 'pointer' : 'default';
 });
 document.addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT') return;
@@ -567,12 +588,13 @@ function frame(now) {
             ctx.beginPath(); ctx.arc(nodes[s].x, nodes[s].y, 19, 0, Math.PI * 2); ctx.stroke();
             ctx.shadowBlur = 0;
         }
-        // red-highway attack targets: pulsing red rings on capturable enemies
-        if (legal.hw && legal.hw.length) {
-            for (const h of legal.hw) {
-                ctx.strokeStyle = 'rgba(255,40,70,' + (0.55 + 0.45 * pulse) + ')';
+        // highway attack targets: pulsing rings on capturable enemies (red / yellow network)
+        for (const [key, rgb, glow] of [['hw', '255,40,70', '#ff2846'], ['yhw', '255,224,74', '#ffe04a']]) {
+            if (!legal[key] || !legal[key].length) continue;
+            for (const h of legal[key]) {
+                ctx.strokeStyle = 'rgba(' + rgb + ',' + (0.55 + 0.45 * pulse) + ')';
                 ctx.lineWidth = 4;
-                ctx.shadowColor = '#ff2846'; ctx.shadowBlur = 18;
+                ctx.shadowColor = glow; ctx.shadowBlur = 18;
                 ctx.beginPath(); ctx.arc(nodes[h].x, nodes[h].y, 22, 0, Math.PI * 2); ctx.stroke();
                 ctx.shadowBlur = 0;
             }
@@ -611,9 +633,10 @@ function frame(now) {
         ridingNode = hride.hide; // rider left its start node
         hride.trail.push({ x: px, y: py });
         if (hride.trail.length > 40) hride.trail.shift();
-        ctx.strokeStyle = 'rgba(255,64,92,.6)';
+        const rideYellow = hride.color === 'yellow';
+        ctx.strokeStyle = rideYellow ? 'rgba(255,224,74,.6)' : 'rgba(255,64,92,.6)';
         ctx.lineWidth = 5;
-        ctx.shadowColor = '#ff405c'; ctx.shadowBlur = 16;
+        ctx.shadowColor = rideYellow ? '#ffe04a' : '#ff405c'; ctx.shadowBlur = 16;
         ctx.beginPath();
         hride.trail.forEach((pt, i) => { if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); });
         ctx.stroke(); ctx.shadowBlur = 0;
@@ -649,13 +672,19 @@ function frame(now) {
 
     // attack prompts (stacked from the bottom edge)
     let promptY = H - 14;
-    if (state === 'play' && legal && legal.hw && legal.hw.length) {
-        ctx.fillStyle = 'rgba(255,64,92,' + (0.6 + 0.4 * pulse) + ')';
-        ctx.font = 'bold 16px Courier New';
-        ctx.textAlign = 'center';
-        ctx.shadowColor = '#ff405c'; ctx.shadowBlur = 12;
-        ctx.fillText('⚡ RED HIGHWAY ATTACK — CLICK A RED-GLOWING ENEMY ⚡', W / 2, promptY);
-        ctx.shadowBlur = 0;
+    if (state === 'play' && legal) {
+        const prompts = [];
+        if (legal.hw && legal.hw.length) prompts.push(['⚡ RED HIGHWAY ATTACK — CLICK A RED-GLOWING ENEMY ⚡', '255,64,92', '#ff405c']);
+        if (legal.yhw && legal.yhw.length) prompts.push(['⚡ YELLOW LOOPWAY ATTACK — CLICK A YELLOW-GLOWING ENEMY ⚡', '255,224,74', '#ffe04a']);
+        for (const [txt, rgb, glow] of prompts) {
+            ctx.fillStyle = 'rgba(' + rgb + ',' + (0.6 + 0.4 * pulse) + ')';
+            ctx.font = 'bold 16px Courier New';
+            ctx.textAlign = 'center';
+            ctx.shadowColor = glow; ctx.shadowBlur = 12;
+            ctx.fillText(txt, W / 2, promptY);
+            ctx.shadowBlur = 0;
+            promptY -= 26;
+        }
     }
     // timer
     if (state === 'play') {
