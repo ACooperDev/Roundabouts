@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>ROUNDABOUTS</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #05060f; color: #cfefff;
+    font-family: 'Courier New', monospace;
+    display: flex; justify-content: center; align-items: flex-start;
+    min-height: 100vh; padding: 14px; gap: 14px;
+  }
+  #stage { position: relative; }
+  canvas {
+    display: block;
+    border: 1px solid #16305a;
+    box-shadow: 0 0 34px rgba(0,229,255,.18), inset 0 0 60px rgba(0,0,0,.6);
+    cursor: pointer; max-width: calc(100vw - 290px); height: auto;
+  }
+  #panel {
+    width: 240px; flex-shrink: 0;
+    background: #0a0d1f; border: 1px solid #16305a;
+    box-shadow: 0 0 24px rgba(0,229,255,.12);
+    padding: 14px; display: flex; flex-direction: column; gap: 12px;
+  }
+  h1 {
+    font-size: 20px; letter-spacing: 3px; text-align: center;
+    color: #00e5ff; text-shadow: 0 0 12px #00e5ff;
+  }
+  .sub { font-size: 10px; letter-spacing: 2px; text-align: center; color: #5a7a9a; }
+  #turnBox {
+    text-align: center; padding: 8px; font-size: 14px; letter-spacing: 2px;
+    border: 1px solid #16305a; background: #070a18;
+  }
+  #stats { display: flex; justify-content: space-between; font-size: 12px; color: #8ab; }
+  button {
+    font-family: inherit; font-size: 13px; letter-spacing: 2px;
+    background: transparent; color: #00e5ff;
+    border: 1px solid #00e5ff; border-radius: 999px;
+    padding: 8px 10px; cursor: pointer;
+    text-shadow: 0 0 8px rgba(0,229,255,.8);
+    box-shadow: 0 0 10px rgba(0,229,255,.25);
+    transition: all .15s;
+  }
+  button:hover { background: rgba(0,229,255,.12); box-shadow: 0 0 18px rgba(0,229,255,.5); }
+  .rules { font-size: 11px; line-height: 1.55; color: #7a9ab5; border-top: 1px solid #16305a; padding-top: 10px; }
+  .rules b { color: #ffd94a; }
+  h2 { font-size: 13px; letter-spacing: 3px; color: #00e5ff; text-shadow: 0 0 8px rgba(0,229,255,.7); border-top: 1px solid #16305a; padding-top: 10px; }
+  #lboard { list-style: none; font-size: 12px; }
+  #lboard li { display: flex; justify-content: space-between; gap: 6px; padding: 3px 0; border-bottom: 1px dotted #12203a; }
+  #lboard .nm { color: #dfe; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #lboard .sc { color: #ffd94a; white-space: nowrap; }
+  #lboard li:first-child .nm { color: #ffd94a; text-shadow: 0 0 8px rgba(255,217,74,.7); }
+  #nameEntry { display: none; flex-direction: column; gap: 8px; border: 1px solid #ffd94a; border-radius: 6px; padding: 10px; }
+  #nameEntry.show { display: flex; }
+  #nameEntry label { font-size: 11px; letter-spacing: 1px; color: #ffd94a; }
+  #nameInput {
+    font-family: inherit; font-size: 14px; letter-spacing: 2px;
+    background: #070a18; color: #00e5ff; border: 1px solid #00e5ff;
+    border-radius: 4px; padding: 6px 8px; outline: none; width: 100%;
+  }
+  #overlay {
+    position: absolute; inset: 0; display: none;
+    flex-direction: column; justify-content: center; align-items: center; gap: 14px;
+    background: rgba(4,6,15,.86); text-align: center;
+  }
+  #overlay.show { display: flex; }
+  #ovTitle { font-size: 30px; letter-spacing: 6px; }
+  #ovSub { font-size: 13px; color: #8ab; letter-spacing: 1px; }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <canvas id="cv" width="840" height="840"></canvas>
+  <div id="overlay">
+    <div id="ovTitle"></div>
+    <div id="ovSub"></div>
+    <button id="ovBtn">PLAY AGAIN</button>
+  </div>
+</div>
+
+<div id="panel">
+  <h1>ROUNDABOUTS</h1>
+  <div class="sub">BLACK vs WHITE · HOTSEAT</div>
+  <div id="turnBox">BLACK TO MOVE</div>
+  <div id="stats"><span id="stB">⚫ 12</span><span id="stM">0 mv</span><span id="stW">⚪ 12</span></div>
+  <button id="newBtn">NEW GAME</button>
+  <div class="rules">
+    <b>MOVE:</b> click one of your pieces, then click a glowing node. One step in any of 8 directions — forward, backward, sideways, or diagonal.<br><br>
+    <b>BUMP TAKE:</b> no jumping — move directly onto an adjacent enemy piece to take its spot and capture it.<br><br>
+    <b>⚡ RED HIGHWAY:</b> a piece standing on a red line may attack an enemy on the red network — but the attack route must travel through <b>at least one red loop</b>, taking the piece off the grid. The ride follows the red path smoothly: straight along a line, turning only by looping around a red circle — no abrupt 90° turns on the grid. Click a red-glowing enemy to ride; anything in the way blocks passage.<br><br>
+    <b>CIRCLES:</b> the yellow and red circles are drawing only — they carry no moves of their own. All actions are mouse-driven: standard moves and BUMP TAKE on the grid, red-highway attacks through the red loops.<br><br>
+    <b>WIN:</b> capture all enemy pieces, or leave them with no legal move.
+  </div>
+  <h2>TOP 10 · FASTEST WINS</h2>
+  <ol id="lboard"></ol>
+  <div id="nameEntry">
+    <label>NEW RECORD — ENTER CALLSIGN (10 CHARS)</label>
+    <input id="nameInput" maxlength="10" autocomplete="off">
+    <button id="saveBtn">SUBMIT</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+// ============================== board: 6x6 grid + quadrant loops ==============================
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const S = 102, M = 30;                   // grid spacing / margin
+const O = 3 * S + M;                     // grid origin: top-left yellow loop (R=2S) is centered on node (0,0)
+// field extends past the bottom-right corner node by one yellow-loop radius (2S) plus margin,
+// so the corner circles never leave the canvas
+const W = Math.ceil(O + 7 * S + M); // = 10S + 2M
+const H = W;
+cv.width = W; cv.height = H;
+const nodes = [];                        // {x,y,edges:[],c,r}
+const LOOPS = [];                         // {cx,cy,R,color,ids:[4],name} — drawing only
+
+function nid(c, r) { return r * 6 + c; }
+function addNode(c, r) {
+    nodes.push({ x: O + c * S, y: O + r * S, edges: [], c, r });
+    return nodes.length - 1;
+}
+function link(a, b) { nodes[a].edges.push(b); nodes[b].edges.push(a); }
+
+// grid nodes
+for (let r = 0; r < 6; r++) for (let c = 0; c < 6; c++) addNode(c, r);
+// grid lanes: orthogonal + diagonal
+for (let r = 0; r < 6; r++) for (let c = 0; c < 6; c++) {
+    if (c < 5) link(nid(c, r), nid(c + 1, r));
+    if (r < 5) link(nid(c, r), nid(c, r + 1));
+    if (c < 5 && r < 5) link(nid(c, r), nid(c + 1, r + 1));
+    if (c > 0 && r < 5) link(nid(c, r), nid(c - 1, r + 1));
+}
+// quadrant loops: yellow circle through the 4 corner nodes, red circle through the 4 edge-midpoint nodes
+const quadOrigins = [[0, 0], [3, 0], [0, 3], [3, 3]];
+const quadNames = ['TOP-LEFT', 'TOP-RIGHT', 'BOTTOM-LEFT', 'BOTTOM-RIGHT'];
+// removed-quarter angle ranges (canvas angles, clockwise) per quadrant
+const RED_GAPS = [[0, Math.PI / 2], [Math.PI / 2, Math.PI], [3 * Math.PI / 2, 2 * Math.PI], [Math.PI, 3 * Math.PI / 2]];
+quadOrigins.forEach(([bc, br], qi) => {
+    // each quadrant's circles are centered on that corner's grid node, same rules as TOP-LEFT:
+    // yellow = radius 2 grid spaces, red = radius 1 grid space
+    const cc = (bc === 3) ? 5 : 0, cr = (br === 3) ? 5 : 0;
+    const ccx = O + cc * S, ccy = O + cr * S;
+    const yIds = [nid(bc, br), nid(bc + 2, br), nid(bc + 2, br + 2), nid(bc, br + 2)];
+    LOOPS.push({ cx: ccx, cy: ccy, R: 2 * S, color: 'yellow', ids: yIds, name: quadNames[qi], gap: RED_GAPS[qi] });
+    // red membership mirrors the TOP-LEFT pattern into this quadrant's corner
+    const mir = c => (bc === 3 ? 5 - c : c), mirR = r => (br === 3 ? 5 - r : r);
+    LOOPS.push({ cx: ccx, cy: ccy, R: S, color: 'red', ids: [nid(mir(2), mirR(1)), nid(mir(1), mirR(2))], name: quadNames[qi], gap: RED_GAPS[qi] });
+});
+
+// decorative red paths: polylines of node ids (column, row), drawn over the grid lanes.
+// append more entries here as more paths are designed; each entry is a list of node ids.
+const RED_PATHS = [];
+const YELLOW_PATHS = [];
+RED_PATHS.push([nid(0, 1), nid(5, 1)]); // row 1: left edge -> right edge
+RED_PATHS.push([nid(0, 4), nid(5, 4)]); // row 4: left edge -> right edge
+RED_PATHS.push([nid(1, 0), nid(1, 5)]); // column 1: top edge -> bottom edge
+RED_PATHS.push([nid(4, 0), nid(4, 5)]); // column 4: top edge -> bottom edge
+YELLOW_PATHS.push([nid(0, 2), nid(5, 2)]); // row 2: left edge -> right edge
+YELLOW_PATHS.push([nid(0, 3), nid(5, 3)]); // row 3: left edge -> right edge
+YELLOW_PATHS.push([nid(2, 0), nid(2, 5)]); // column 2: top edge -> bottom edge
+YELLOW_PATHS.push([nid(3, 0), nid(3, 5)]); // column 3: top edge -> bottom edge
+
+// ============================== red highway ==============================
+// Gameplay graph over the red network: the red line paths (rows 1 & 4, columns 1 & 4)
+// plus the four red corner-circle arcs. Each red circle connects the two line-endpoint
+// nodes beside its corner, and riding an arc carries the piece off the grid.
+// Attack rule: a piece on the highway may capture an enemy on the highway only if the
+// route travels through at least one circle arc (a pure line route is not an attack).
+const HIGHWAY = new Map(); // node id -> [{to, arc, li}]
+function hwLink(a, b, arc, li) {
+    if (!HIGHWAY.has(a)) HIGHWAY.set(a, []);
+    if (!HIGHWAY.has(b)) HIGHWAY.set(b, []);
+    HIGHWAY.get(a).push({ to: b, arc: !!arc, li: li === undefined ? -1 : li });
+    HIGHWAY.get(b).push({ to: a, arc: !!arc, li: li === undefined ? -1 : li });
+}
+function hwLine(pts) { for (let i = 0; i < pts.length - 1; i++) hwLink(pts[i], pts[i + 1], false); }
+hwLine([nid(0, 1), nid(1, 1), nid(2, 1), nid(3, 1), nid(4, 1), nid(5, 1)]); // row 1
+hwLine([nid(0, 4), nid(1, 4), nid(2, 4), nid(3, 4), nid(4, 4), nid(5, 4)]); // row 4
+hwLine([nid(1, 0), nid(1, 1), nid(1, 2), nid(1, 3), nid(1, 4), nid(1, 5)]); // column 1
+hwLine([nid(4, 0), nid(4, 1), nid(4, 2), nid(4, 3), nid(4, 4), nid(4, 5)]); // column 4
+// circle arcs: each red circle joins the two line-endpoint nodes beside its corner
+LOOPS.forEach((L, li) => {
+    if (L.color !== 'red') return;
+    const cc = Math.round((L.cx - O) / S), cr = Math.round((L.cy - O) / S);
+    const dx = cc === 0 ? 1 : -1, dy = cr === 0 ? 1 : -1; // toward board interior
+    hwLink(nid(cc + dx, cr), nid(cc, cr + dy), true, li);
+});
+
+// ============================== game state ==============================
+const board = new Array(36).fill(null);
+let turn = 'B', moves = 0, startT = 0, state = 'play';
+let selected = -1, hover = -1, legal = null, hride = null;
+let particles = [];
+let lastWinner = 'B';
+
+function newGame() {
+    board.fill(null);
+    for (let c = 0; c < 6; c++) { board[nid(c, 0)] = 'B'; board[nid(c, 1)] = 'B'; }
+    for (let c = 0; c < 6; c++) { board[nid(c, 4)] = 'W'; board[nid(c, 5)] = 'W'; }
+    turn = 'B'; moves = 0; startT = performance.now(); state = 'play';
+    selected = -1; legal = null; hride = null; particles = [];
+    document.getElementById('overlay').classList.remove('show');
+    document.getElementById('nameEntry').classList.remove('show');
+    updateHUD();
+}
+
+function enemyOf(c) { return c === 'B' ? 'W' : 'B'; }
+function countPieces(c) { let n = 0; for (const b of board) if (b === c) n++; return n; }
+
+// bump-take movement: any adjacent node (8 directions) that isn't own piece is a legal step
+// hw: red-highway attack targets — enemies on the highway reachable via >=1 circle arc
+function legalFor(ni, color) {
+    const steps = [];
+    for (const u of nodes[ni].edges) {
+        if (board[u] !== color) steps.push(u); // empty node, or enemy node (bump take)
+    }
+    const hw = highwayTargets(ni, color);
+    return { steps, hw };
+}
+
+// Can a piece ride from `from` to `to` along the red highway, using at least one
+// circle arc, with every other occupied node blocking passage? Returns the hop list
+// [{to, arc, li}, ...] (hop i leads into node `to` of hop i-1) or null.
+// Route shape is constrained to travel smoothly: along the grid the piece goes
+// straight only (no 90° turns at crossings); direction changes happen exclusively
+// by riding a loop, whose arcs are tangent-continuous with the lines they join.
+function hwRoute(from, to) {
+    const dirOf = (a, b) => {
+        const A = nodes[a], B = nodes[b];
+        return B.x !== A.x ? (B.x > A.x ? 1 : 2) : (B.y > A.y ? 3 : 4);
+    };
+    const lineDirAt = n => { // direction of the (unique) line edge leaving node n
+        for (const e of (HIGHWAY.get(n) || [])) if (!e.arc) return dirOf(n, e.to);
+        return 0;
+    };
+    const key = (n, u, d) => n + ',' + (u ? 1 : 0) + ',' + d;
+    const prev = new Map([[key(from, false, 0), null]]);
+    const q = [[from, false, 0]];
+    let head = 0, goalKey = null;
+    while (head < q.length) {
+        const [n, u, d] = q[head++];
+        for (const e of (HIGHWAY.get(n) || [])) {
+            let nu = u, nd = d;
+            if (e.arc) {
+                nu = true;
+                nd = lineDirAt(e.to); // exiting an arc, travel is forced onto its line
+            } else {
+                const dd = dirOf(n, e.to);
+                if (d !== 0 && dd !== d) continue; // straight-only on the grid — loops are the only place to turn
+                nd = dd;
+            }
+            const k = key(e.to, nu, nd);
+            if (prev.has(k)) continue;
+            if (e.to === to) {
+                // target is terminal: record it, but never travel through it.
+                // Letting the search pass through the target let routes continue
+                // past it, ride a loop and return — falsely satisfying the
+                // "route must use >=1 loop" rule for what is really a straight
+                // line attack down the highway.
+                if (nu && goalKey === null) goalKey = k;
+                prev.set(k, { pn: n, pu: u, pd: d, e });
+                continue;
+            }
+            if (board[e.to] !== null) continue; // occupied node = wall
+            prev.set(k, { pn: n, pu: u, pd: d, e });
+            q.push([e.to, nu, nd]);
+        }
+    }
+    if (!goalKey) return null;
+    const hops = [];
+    let k = goalKey;
+    while (prev.get(k)) {
+        const p = prev.get(k);
+        hops.push(p.e);
+        k = key(p.pn, p.pu, p.pd);
+    }
+    hops.reverse();
+    return hops;
+}
+
+// all enemy highway nodes a piece at `ni` may attack via the highway this turn
+function highwayTargets(ni, color) {
+    if (!HIGHWAY.has(ni)) return [];
+    const opp = enemyOf(color);
+    const out = [];
+    for (let i = 0; i < 36; i++) {
+        if (board[i] !== opp || !HIGHWAY.has(i)) continue;
+        if (hwRoute(ni, i)) out.push(i);
+    }
+    return out;
+}
+
+function anyMove(color) {
+    for (let i = 0; i < 36; i++) {
+        if (board[i] === color) {
+            const L = legalFor(i, color);
+            if (L.steps.length || L.hw.length) return true;
+        }
+    }
+    return false;
+}
+
+// ============================== actions ==============================
+function doStep(from, to) {
+    const cap = board[to];
+    board[to] = turn; board[from] = null;
+    if (cap !== null) { // bump take: captured an enemy by moving onto its node
+        burst(nodes[to].x, nodes[to].y, '#ffd94a', 22);
+        shake = 6;
+        beep(110, 0.14, 'sawtooth', 0.22);
+    }
+    burst(nodes[to].x, nodes[to].y, turn === 'B' ? '#ff4fd8' : '#37f6ff', 10);
+    beep(330, 0.06, 'triangle', 0.15);
+    afterMove();
+}
+// red highway ride: travel the highway (lines + circle arcs) from the selected piece
+// to a chosen enemy target, through at least one loop, capturing exactly that enemy.
+function startHighwayRide(from, to) {
+    if (state !== 'play') return;
+    const hops = hwRoute(from, to);
+    if (!hops) return;
+    const segs = [];
+    let prevNode = from;
+    for (const e of hops) {
+        const A = nodes[prevNode], B = nodes[e.to];
+        if (e.arc) {
+            const L = LOOPS[e.li], [g0, g1] = L.gap;
+            // endpoints sit exactly on the gap boundaries g0 / g1; map each into the
+            // drawn-arc domain [g1, g0 + 2pi] so the ride always sweeps the visible 3/4
+            const norm = a => {
+                const t = ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+                return Math.abs(t - g0) < 1e-9 ? g0 + Math.PI * 2 : g1;
+            };
+            const tA = norm(Math.atan2(A.y - L.cy, A.x - L.cx));
+            const tB = norm(Math.atan2(B.y - L.cy, B.x - L.cx));
+            segs.push({ kind: 'arc', L, tA, tB, dur: 520 });
+        } else {
+            segs.push({ kind: 'line', x0: A.x, y0: A.y, x1: B.x, y1: B.y, dur: 200 });
+        }
+        prevNode = e.to;
+    }
+    const total = segs.reduce((s, x) => s + x.dur, 0);
+    hride = { segs, total, t0: performance.now(), target: to, hide: from, trail: [] };
+    state = 'anim'; selected = -1; legal = null;
+    beep(196, 0.4, 'sawtooth', 0.12);
+}
+function afterMove() {
+    moves++;
+    selected = -1; legal = null;
+    const opp = enemyOf(turn);
+    if (countPieces(opp) === 0) { endGame(turn); return; }
+    turn = opp;
+    if (!anyMove(turn)) { endGame(enemyOf(turn)); return; }
+    updateHUD();
+}
+function endGame(winner) {
+    state = 'over';
+    lastWinner = winner;
+    const t = performance.now() - startT;
+    document.getElementById('ovTitle').textContent = winner === 'B' ? '⚫ BLACK WINS' : '⚪ WHITE WINS';
+    document.getElementById('ovTitle').style.color = winner === 'B' ? '#ff4fd8' : '#37f6ff';
+    document.getElementById('ovTitle').style.textShadow = '0 0 18px ' + (winner === 'B' ? '#ff4fd8' : '#37f6ff');
+    document.getElementById('ovSub').textContent = moves + ' moves · ' + fmtTime(t);
+    document.getElementById('overlay').classList.add('show');
+    const qualifies = qualifiesScore(moves);
+    document.getElementById('nameEntry').classList.toggle('show', qualifies);
+    if (qualifies) { document.getElementById('nameInput').value = ''; setTimeout(() => document.getElementById('nameInput').focus(), 50); }
+    document.getElementById('ovBtn').style.visibility = qualifies ? 'hidden' : 'visible';
+    renderLeaderboard();
+    beep(523, 0.12, 'square', 0.15); setTimeout(() => beep(659, 0.12, 'square', 0.15), 130); setTimeout(() => beep(784, 0.25, 'square', 0.15), 260);
+    updateHUD();
+}
+
+// ============================== leaderboard ==============================
+const LSKEY = 'neonRoundaboutScores';
+function loadScores() { try { return JSON.parse(localStorage.getItem(LSKEY)) || []; } catch (e) { return []; } }
+function saveScores(s) { try { localStorage.setItem(LSKEY, JSON.stringify(s)); } catch (e) {} }
+function qualifiesScore(mv) {
+    const s = loadScores();
+    return s.length < 10 || mv < s[s.length - 1].score;
+}
+function submitScore() {
+    const name = document.getElementById('nameInput').value.trim().slice(0, 10) || '???';
+    const s = loadScores();
+    s.push({ name, winner: lastWinner, score: moves, t: performance.now() - startT });
+    s.sort((a, b) => a.score - b.score);
+    saveScores(s.slice(0, 10));
+    document.getElementById('nameEntry').classList.remove('show');
+    document.getElementById('ovBtn').style.visibility = 'visible';
+    renderLeaderboard();
+    beep(880, 0.1, 'square', 0.15);
+}
+function renderLeaderboard() {
+    const s = loadScores(), ol = document.getElementById('lboard');
+    ol.innerHTML = '';
+    if (!s.length) { const li = document.createElement('li'); li.innerHTML = '<span class="nm" style="color:#456">— no records yet —</span>'; ol.appendChild(li); return; }
+    s.forEach((e, i) => {
+        const li = document.createElement('li');
+        const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = (i + 1) + '. ' + e.name;
+        const sc = document.createElement('span'); sc.className = 'sc'; sc.textContent = (e.winner === 'B' ? '⚫' : '⚪') + ' ' + e.score + 'mv ' + fmtTime(e.t);
+        li.appendChild(nm); li.appendChild(sc); ol.appendChild(li);
+    });
+}
+function fmtTime(ms) {
+    const s = Math.floor(ms / 1000);
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+}
+
+// ============================== input ==============================
+function nodeAt(x, y) {
+    let best = -1, bd = 34 * 34;
+    for (let i = 0; i < 36; i++) {
+        const dx = nodes[i].x - x, dy = nodes[i].y - y, d = dx * dx + dy * dy;
+        if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+}
+function canvasPos(e) {
+    const r = cv.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height };
+}
+cv.addEventListener('click', e => {
+    if (state !== 'play') return;
+    const p = canvasPos(e), ni = nodeAt(p.x, p.y);
+    if (ni < 0) { selected = -1; legal = null; updateHUD(); return; }
+    if (board[ni] === turn) {
+        selected = (selected === ni) ? -1 : ni;
+        legal = selected >= 0 ? legalFor(selected, turn) : null;
+        beep(440, 0.04, 'sine', 0.1);
+        updateHUD();
+        return;
+    }
+    if (selected >= 0 && legal) {
+        if (legal.steps.includes(ni)) { doStep(selected, ni); return; }
+        if (legal.hw && legal.hw.includes(ni)) { startHighwayRide(selected, ni); return; }
+    }
+    selected = -1; legal = null; updateHUD();
+});
+cv.addEventListener('mousemove', e => {
+    const p = canvasPos(e);
+    hover = nodeAt(p.x, p.y);
+    cv.style.cursor = (hover >= 0 && (board[hover] === turn || (selected >= 0 && legal && (legal.steps.includes(hover) || (legal.hw && legal.hw.includes(hover)))))) ? 'pointer' : 'default';
+});
+document.addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') return;
+    const k = e.key.toLowerCase();
+    if (k === 'escape') { selected = -1; legal = null; updateHUD(); }
+    else if (k === 'n') { newGame(); }
+});
+document.getElementById('newBtn').addEventListener('click', newGame);
+document.getElementById('ovBtn').addEventListener('click', newGame);
+document.getElementById('saveBtn').addEventListener('click', submitScore);
+document.getElementById('nameInput').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') submitScore(); });
+
+function updateHUD() {
+    document.getElementById('turnBox').textContent = state === 'over' ? 'GAME OVER' : (turn === 'B' ? '⚫ BLACK TO MOVE' : '⚪ WHITE TO MOVE');
+    document.getElementById('turnBox').style.color = turn === 'B' ? '#ff4fd8' : '#37f6ff';
+    document.getElementById('stB').textContent = '⚫ ' + countPieces('B');
+    document.getElementById('stW').textContent = '⚪ ' + countPieces('W');
+    document.getElementById('stM').textContent = moves + ' mv';
+}
+
+// ============================== audio ==============================
+let AC = null;
+function beep(freq, dur, type, vol) {
+    try {
+        AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+        const o = AC.createOscillator(), g = AC.createGain();
+        o.type = type || 'square'; o.frequency.value = freq;
+        g.gain.setValueAtTime(vol || 0.15, AC.currentTime);
+        g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + dur);
+        o.connect(g); g.connect(AC.destination);
+        o.start(); o.stop(AC.currentTime + dur);
+    } catch (e) {}
+}
+
+// ============================== particles / shake ==============================
+let shake = 0;
+function burst(x, y, color, n) {
+    for (let i = 0; i < n; i++) {
+        const a = Math.random() * Math.PI * 2, sp = 1 + Math.random() * 4;
+        particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, color });
+    }
+}
+
+// ============================== rendering ==============================
+// trace a loop's arc: red loops omit the quarter that crosses the grid — gap[i] holds the
+// removed quarter's angle range (canvas angles, clockwise) for each quadrant
+function traceLoop(L) {
+    if (L.gap === undefined) { ctx.arc(L.cx, L.cy, L.R, 0, Math.PI * 2); return; }
+    const [a, b] = L.gap;
+    ctx.arc(L.cx, L.cy, L.R, b, a + Math.PI * 2);
+}
+function drawPiece(x, y, color, sel) {
+    ctx.save();
+    ctx.fillStyle = color === 'B' ? '#0c0c18' : '#f2f5ff';
+    ctx.strokeStyle = color === 'B' ? '#ff4fd8' : '#37f6ff';
+    ctx.shadowColor = ctx.strokeStyle;
+    ctx.shadowBlur = sel ? 26 : 12;
+    ctx.beginPath(); ctx.arc(x, y, 15, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 2; ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = color === 'B' ? 'rgba(255,255,255,.25)' : 'rgba(120,160,255,.35)';
+    ctx.beginPath(); ctx.arc(x - 5, y - 6, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+}
+
+function frame(now) {
+    requestAnimationFrame(frame);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    // deep blue board, like the photo
+    const g = ctx.createRadialGradient(W / 2, H / 2, 100, W / 2, H / 2, W * 0.72);
+    g.addColorStop(0, '#152a86'); g.addColorStop(1, '#0a1445');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    if (shake > 0) { ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake); shake *= 0.86; if (shake < 0.4) shake = 0; }
+
+    const pulse = 0.5 + 0.5 * Math.sin(now / 500);
+
+    // grid lanes
+    ctx.strokeStyle = 'rgba(170,200,255,.30)'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < 36; i++) for (const j of nodes[i].edges) if (j > i) { ctx.moveTo(nodes[i].x, nodes[i].y); ctx.lineTo(nodes[j].x, nodes[j].y); }
+    ctx.stroke();
+
+    // quadrant loops (yellow outer, red inner) — glowing circles
+    for (const L of LOOPS) {
+        const isYellow = L.color === 'yellow';
+        ctx.strokeStyle = isYellow ? 'rgba(255,224,74,.9)' : 'rgba(255,64,92,.9)';
+        ctx.lineWidth = isYellow ? 5 : 4;
+        ctx.shadowColor = isYellow ? '#ffe04a' : '#ff405c';
+        ctx.shadowBlur = 12 + 8 * pulse;
+        ctx.beginPath(); traceLoop(L); ctx.stroke();
+        ctx.shadowBlur = 0;
+    }
+
+    // decorative paths (glowing polylines over the grid lanes)
+    const drawPaths = (paths, stroke, glow) => {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 4;
+        ctx.shadowColor = glow;
+        ctx.shadowBlur = 12 + 8 * pulse;
+        for (const path of paths) {
+            ctx.beginPath();
+            path.forEach((id, i) => { const n = nodes[id]; if (i === 0) ctx.moveTo(n.x, n.y); else ctx.lineTo(n.x, n.y); });
+            ctx.stroke();
+        }
+        ctx.shadowBlur = 0;
+    };
+    drawPaths(RED_PATHS, 'rgba(255,64,92,.9)', '#ff405c');
+    drawPaths(YELLOW_PATHS, 'rgba(255,224,74,.9)', '#ffe04a');
+
+    // node dots
+    ctx.fillStyle = 'rgba(220,235,255,.30)';
+    for (const n of nodes) { ctx.beginPath(); ctx.arc(n.x, n.y, 3, 0, Math.PI * 2); ctx.fill(); }
+
+    // legal-move highlights
+    if (selected >= 0 && legal) {
+        for (const s of legal.steps) {
+            const cap = board[s] !== null; // cyan = empty destination, orange = bump-take target
+            ctx.strokeStyle = cap ? 'rgba(255,140,40,.95)' : 'rgba(0,229,255,.9)';
+            ctx.lineWidth = cap ? 3 : 2;
+            ctx.shadowColor = cap ? '#ff8c28' : '#00e5ff';
+            ctx.shadowBlur = cap ? 14 : 10;
+            ctx.beginPath(); ctx.arc(nodes[s].x, nodes[s].y, 19, 0, Math.PI * 2); ctx.stroke();
+            ctx.shadowBlur = 0;
+        }
+        // red-highway attack targets: pulsing red rings on capturable enemies
+        if (legal.hw && legal.hw.length) {
+            for (const h of legal.hw) {
+                ctx.strokeStyle = 'rgba(255,40,70,' + (0.55 + 0.45 * pulse) + ')';
+                ctx.lineWidth = 4;
+                ctx.shadowColor = '#ff2846'; ctx.shadowBlur = 18;
+                ctx.beginPath(); ctx.arc(nodes[h].x, nodes[h].y, 22, 0, Math.PI * 2); ctx.stroke();
+                ctx.shadowBlur = 0;
+            }
+        }
+    }
+    // hover ring on own pieces
+    if (hover >= 0 && board[hover] === turn && state === 'play' && hover !== selected) {
+        ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(nodes[hover].x, nodes[hover].y, 20, 0, Math.PI * 2); ctx.stroke();
+    }
+
+    let ridingNode = -1; // hides the grid copy of a piece currently mid-ride
+
+    // red highway ride animation (line hops + 3/4 circle arcs)
+    if (hride) {
+        const p = Math.min(1, (now - hride.t0) / hride.total);
+        const ease = p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+        let t = ease * hride.total;
+        let px = nodes[hride.hide].x, py = nodes[hride.hide].y;
+        for (let i = 0; i < hride.segs.length; i++) {
+            const seg = hride.segs[i];
+            if (t <= seg.dur || i === hride.segs.length - 1) {
+                const f = Math.max(0, Math.min(1, t / seg.dur));
+                if (seg.kind === 'arc') {
+                    const ang = seg.tA + (seg.tB - seg.tA) * f;
+                    px = seg.L.cx + seg.L.R * Math.cos(ang);
+                    py = seg.L.cy + seg.L.R * Math.sin(ang);
+                } else {
+                    px = seg.x0 + (seg.x1 - seg.x0) * f;
+                    py = seg.y0 + (seg.y1 - seg.y0) * f;
+                }
+                break;
+            }
+            t -= seg.dur;
+        }
+        ridingNode = hride.hide; // rider left its start node
+        hride.trail.push({ x: px, y: py });
+        if (hride.trail.length > 40) hride.trail.shift();
+        ctx.strokeStyle = 'rgba(255,64,92,.6)';
+        ctx.lineWidth = 5;
+        ctx.shadowColor = '#ff405c'; ctx.shadowBlur = 16;
+        ctx.beginPath();
+        hride.trail.forEach((pt, i) => { if (i === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); });
+        ctx.stroke(); ctx.shadowBlur = 0;
+        drawPiece(px, py, turn, true);
+        if (p >= 1) {
+            board[hride.hide] = null; // rider leaves its start node
+            board[hride.target] = turn; // bump capture: take the enemy's node
+            burst(nodes[hride.target].x, nodes[hride.target].y, '#ffd94a', 22);
+            shake = 6;
+            beep(110, 0.14, 'sawtooth', 0.22);
+            hride = null;
+            state = 'play'; // ride finished — hand control back (afterMove may set 'over')
+            afterMove();
+        }
+    }
+
+    // pieces (skip the rider, already drawn on its circle)
+    for (let i = 0; i < 36; i++) {
+        if (board[i] && i !== ridingNode) drawPiece(nodes[i].x, nodes[i].y, board[i], i === selected);
+    }
+
+    // particles
+    ctx.globalCompositeOperation = 'lighter';
+    particles = particles.filter(p => p.life > 0);
+    for (const p of particles) {
+        p.x += p.vx; p.y += p.vy; p.vx *= 0.96; p.vy *= 0.96; p.life -= 0.03;
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+
+    // attack prompts (stacked from the bottom edge)
+    let promptY = H - 14;
+    if (state === 'play' && legal && legal.hw && legal.hw.length) {
+        ctx.fillStyle = 'rgba(255,64,92,' + (0.6 + 0.4 * pulse) + ')';
+        ctx.font = 'bold 16px Courier New';
+        ctx.textAlign = 'center';
+        ctx.shadowColor = '#ff405c'; ctx.shadowBlur = 12;
+        ctx.fillText('⚡ RED HIGHWAY ATTACK — CLICK A RED-GLOWING ENEMY ⚡', W / 2, promptY);
+        ctx.shadowBlur = 0;
+    }
+    // timer
+    if (state === 'play') {
+        ctx.fillStyle = 'rgba(190,210,255,.65)';
+        ctx.font = '13px Courier New'; ctx.textAlign = 'left';
+        ctx.fillText(fmtTime(performance.now() - startT) + '  ·  ' + moves + ' moves', 12, 22);
+    }
+}
+
+newGame();
+renderLeaderboard();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
