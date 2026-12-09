@@ -256,15 +256,21 @@ function hwRoute(from, to, graph) {
         for (const e of (graph.get(n) || [])) if (!e.arc) return dirOf(n, e.to);
         return 0;
     };
-    const key = (n, u, d) => n + ',' + (u ? 1 : 0) + ',' + d;
-    const prev = new Map([[key(from, false, 0), null]]);
-    const q = [[from, false, 0]];
+    const key = (n, u, d, m) => n + ',' + (u ? 1 : 0) + ',' + d + ',' + m;
+    const prev = new Map([[key(from, false, 0, 0), null]]);
+    const q = [[from, false, 0, 0]];
     let head = 0, goalKey = null;
     while (head < q.length) {
-        const [n, u, d] = q[head++];
+        const [n, u, d, m] = q[head++];
         for (const e of (graph.get(n) || [])) {
-            let nu = u, nd = d;
+            let nu = u, nd = d, nm = m;
             if (e.arc) {
+                // a route may never ride the same circle twice: an arc round-trip is a
+                // decorative wobble, not an attack (it would let a same-line target be
+                // taken "via a loop" while the attack is really a straight line)
+                const bit = 1 << e.li;
+                if (m & bit) continue;
+                nm = m | bit;
                 nu = true;
                 nd = lineDirAt(e.to); // exiting an arc, travel is forced onto its line
             } else {
@@ -272,7 +278,7 @@ function hwRoute(from, to, graph) {
                 if (d !== 0 && dd !== d) continue; // straight-only on the grid — loops are the only place to turn
                 nd = dd;
             }
-            const k = key(e.to, nu, nd);
+            const k = key(e.to, nu, nd, nm);
             if (prev.has(k)) continue;
             if (e.to === to) {
                 // target is terminal: record it, but never travel through it.
@@ -281,12 +287,15 @@ function hwRoute(from, to, graph) {
                 // "route must use >=1 loop" rule for what is really a straight
                 // line attack down the highway.
                 if (nu && goalKey === null) goalKey = k;
-                prev.set(k, { pn: n, pu: u, pd: d, e });
+                prev.set(k, { pn: n, pu: u, pd: d, pm: m, e });
                 continue;
             }
-            if (board[e.to] !== null) continue; // occupied node = wall
-            prev.set(k, { pn: n, pu: u, pd: d, e });
-            q.push([e.to, nu, nd]);
+            // occupied node = wall — except the mover's own start node: loop routes
+            // legitimately pass back through it (e.g. at line-crossing nodes, a ride
+            // can leave the node, arc around a circle, and re-enter it)
+            if (board[e.to] !== null && e.to !== from) continue;
+            prev.set(k, { pn: n, pu: u, pd: d, pm: m, e });
+            q.push([e.to, nu, nd, nm]);
         }
     }
     if (!goalKey) return null;
@@ -295,7 +304,7 @@ function hwRoute(from, to, graph) {
     while (prev.get(k)) {
         const p = prev.get(k);
         hops.push(p.e);
-        k = key(p.pn, p.pu, p.pd);
+        k = key(p.pn, p.pu, p.pd, p.pm);
     }
     hops.reverse();
     return hops;
@@ -454,9 +463,12 @@ cv.addEventListener('click', e => {
         return;
     }
     if (selected >= 0 && legal) {
-        if (legal.steps.includes(ni)) { doStep(selected, ni); return; }
+        // Loopway attacks take priority over plain steps: a pulsing ring means
+        // "ride the loop", so clicking a ringed enemy must start the ride even
+        // when the enemy is also adjacent (a plain bump would otherwise win).
         if (legal.hw && legal.hw.includes(ni)) { startHighwayRide(selected, ni, HIGHWAY, 'red'); return; }
         if (legal.yhw && legal.yhw.includes(ni)) { startHighwayRide(selected, ni, YHIGHWAY, 'yellow'); return; }
+        if (legal.steps.includes(ni)) { doStep(selected, ni); return; }
     }
     selected = -1; legal = null; updateHUD();
 });
